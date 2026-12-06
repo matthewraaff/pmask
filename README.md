@@ -4,7 +4,7 @@
 
 # pMask
 
-RP2350 (Raspberry Pi Pico 2) tools for dumping mask-ROM microcontrollers. Built to pull the `HD63B01Y0` (IC1) and `uPD78C14` (IC3) ROMs from a 1989 Nissan Skyline R32 GT-R ATTESA E-TS / ABS unit ([attesa-firmware](https://github.com/matthewraaff/attesa-firmware)). Might expand with more pico-based firmware dumpers eventually. Read my write-up: [raaff.dev/posts/attesa](https://raaff.dev/posts/attesa).
+RP2350 (Raspberry Pi Pico 2) tools for dumping mask-ROM microcontrollers. Built to pull the `HD63B01Y0` (IC1) and `uPD78C14` (IC3) ROMs from a 1989 Nissan Skyline R32 GT-R ATTESA E-TS / ABS unit ([attesa-firmware](https://github.com/matthewraaff/attesa-firmware)). Might expand with more pico-based firmware dumpers eventually. Read my write-up [here](https://raaff.dev/posts/attesa).
 
 ## hd6301 glitcher
 
