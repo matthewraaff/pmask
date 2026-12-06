@@ -1,0 +1,98 @@
+name: release-upd78
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "upd78/**"
+      - "CMakeLists.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      should_release: ${{ steps.ver.outputs.should_release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(tr -d '[:space:]' < upd78/VERSION)
+          tag="upd78-v${ver}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  firmware:
+    needs: check
+    if: needs.check.outputs.should_release == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-arm-none-eabi libnewlib-arm-none-eabi cmake ninja-build
+          git clone -q --depth 1 -b 2.1.1 https://github.com/raspberrypi/pico-sdk "$HOME/pico-sdk"
+          git -C "$HOME/pico-sdk" submodule update -q --init --depth 1 lib/tinyusb
+      - name: Build reader78
+        run: |
+          cmake -S . -B build -G Ninja -DPICO_SDK_PATH="$HOME/pico-sdk"
+          cmake --build build --target reader78
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reader78-fw
+          path: build/reader78.uf2
+
+  upload-cli:
+    needs: check
+    if: needs.check.outputs.should_release == 'true'
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            asset: upd78-upload-linux-x64
+          - os: windows-latest
+            asset: upd78-upload-windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build executable
+        run: |
+          python -m pip install --quiet pyserial pyinstaller
+          pyinstaller --onefile --name "${{ matrix.asset }}" --hidden-import serial upd78/tools/ic3_rom_upload.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}*
+
+  release:
+    needs: [check, firmware, upload-cli]
+    if: needs.check.outputs.should_release == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ needs.check.outputs.tag }}" \
+            --title "${{ needs.check.outputs.tag }}" \
+            --generate-notes \
+            dist/*

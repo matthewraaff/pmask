@@ -1,0 +1,59 @@
+name: release-hd6301
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "hd6301/**"
+      - "CMakeLists.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      should_release: ${{ steps.ver.outputs.should_release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(tr -d '[:space:]' < hd6301/VERSION)
+          tag="hd6301-v${ver}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-and-release:
+    needs: check
+    if: needs.check.outputs.should_release == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-arm-none-eabi libnewlib-arm-none-eabi cmake ninja-build
+          git clone -q --depth 1 -b 2.1.1 https://github.com/raspberrypi/pico-sdk "$HOME/pico-sdk"
+          git -C "$HOME/pico-sdk" submodule update -q --init --depth 1 lib/tinyusb
+      - name: Build dumper6301
+        run: |
+          cmake -S . -B build -G Ninja -DPICO_SDK_PATH="$HOME/pico-sdk"
+          cmake --build build --target dumper6301
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ needs.check.outputs.tag }}" \
+            --title "${{ needs.check.outputs.tag }}" \
+            --generate-notes \
+            build/dumper6301.uf2 \
+            hd6301/pcb/gerbers/pico6301_carrier_gerbers.zip

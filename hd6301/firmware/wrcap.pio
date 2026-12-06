@@ -1,0 +1,23 @@
+; capture d0-7 and a0-7 on /wr rising edge
+.program wrcap_rise
+.wrap_target
+    wait 0 gpio 17
+    wait 1 gpio 17
+    in pins, 16
+.wrap
+
+; same on /wr falling edge
+.program wrcap_fall
+.wrap_target
+    wait 1 gpio 17
+    wait 0 gpio 17
+    in pins, 16
+.wrap
+
+; read log on /rd rising edge
+.program rdcap
+.wrap_target
+    wait 0 gpio 16
+    wait 1 gpio 16
+    in pins, 16
+.wrap

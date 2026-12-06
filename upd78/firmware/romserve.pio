@@ -1,0 +1,74 @@
+; gp0-7=ad0-7, gp15=ale, gp16=/rd, gp22=/wr
+.program romaddr
+.wrap_target
+top:
+    wait 1 gpio 15 [15]   ; deglitch ale high (~107ns)
+    jmp pin hi_ok
+    jmp top
+hi_ok:
+    wait 0 gpio 15 [7]    ; latch addr ~53ns after fall
+    jmp pin hi_ok
+    in y, 24
+    in pins, 8
+.wrap
+
+.program romdata
+.wrap_target
+    pull block
+    mov x, y
+read_delay:
+    jmp x-- read_delay [7]
+wait_rd:
+    jmp pin rd_not_low
+    out pins, 8
+    mov osr, ~null
+    out pindirs, 8
+hold:
+    jmp pin release       ; release on /rd rise or next ale rise
+    mov isr, null
+    in pins, 1            ; in base = gp15 (ale)
+    mov x, isr
+    jmp !x hold
+release:
+    mov osr, null
+    out pindirs, 8
+    jmp no_drive
+rd_not_low:
+    mov isr, null
+    in pins, 1
+    mov x, isr
+    jmp !x wait_rd
+no_drive:
+    wait 1 gpio 15 [15]
+    mov isr, null
+    in pins, 1
+    mov x, isr
+    jmp !x no_drive
+    wait 0 gpio 15
+.wrap
+
+; pushes 0x00aadd on /wr low cycles
+.program writecap
+.wrap_target
+top:
+    wait 1 gpio 15 [15]
+    mov osr, pins         ; in base = gp0, bit 15 = ale
+    out null, 15
+    out x, 1
+    jmp !x top
+    wait 0 gpio 15 [7]
+    in pins, 8
+    mov x, y
+sample_delay:
+    jmp x-- sample_delay [7]
+    jmp pin not_write
+    in pins, 8
+    push block
+not_write:
+    mov isr, null
+.wrap
+
+.program busla
+.wrap_target
+    in pins, 32
+.wrap
